@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>3D‑Druck Service – STL hochladen & Angebot erhalten</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <script defer>
+    function estimatePrice() {
+      const material = document.getElementById('material').value;
+      const infill = parseInt(document.getElementById('infill').value || '20', 10);
+      const layer = parseFloat(document.getElementById('layer').value || '0.2');
+      const qty = parseInt(document.getElementById('quantity').value || '1', 10);
+      const materialBase = { PLA: 1.0, PETG: 1.2, ABS: 1.3, Resin: 1.6 }[material] || 1.0;
+      const complexity = (infill / 20) * (0.2 / layer);
+      const base = 8 * materialBase * complexity;
+      const total = Math.max(10, Math.round(base * qty));
+      document.getElementById('price-estimate').innerText = `~ ${total},– € (Richtwert)`;
+    }
+
+    async function submitOrder(e) {
+      e.preventDefault();
+      const form = document.getElementById('orderForm');
+      const formData = new FormData(form);
+
+      const files = document.getElementById('files').files;
+      if (!files.length) { alert('Bitte mindestens eine STL-Datei auswählen.'); return; }
+      for (const f of files) { if (!f.name.toLowerCase().endsWith('.stl')) { alert('Nur .stl Dateien sind erlaubt: ' + f.name); return; } }
+
+      const submitBtn = document.getElementById('submitBtn');
+      submitBtn.disabled = true; submitBtn.innerText = 'Wird gesendet…';
+
+      try {
+        const res = await fetch('/api/order', { method: 'POST', body: formData });
+        if (!res.ok) throw new Error('Fehler beim Senden');
+        const data = await res.json();
+        const success = document.getElementById('success');
+        success.classList.remove('hidden');
+        success.innerHTML = `Danke! Auftrag <b>${data.id}</b> ist eingegangen.<br>`+
+          `Richtpreis: <b>${(data.estimate/100).toFixed(2)} €</b><br>`+
+          (data.checkoutUrl ? `<a class="btn" href="${data.checkoutUrl}">Jetzt bezahlen</a>` :
+           `<span class="muted">Ich prüfe & bestätige dir den finalen Preis per E‑Mail.</span>`);
+        form.reset(); estimatePrice();
+      } catch (err) {
+        console.error(err); alert('Leider hat es nicht geklappt. Bitte später erneut versuchen.');
+      } finally {
+        submitBtn.disabled = false; submitBtn.innerText = 'Auftrag senden';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      ['material','infill','layer','quantity'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.addEventListener('input', estimatePrice);
+      });
+      estimatePrice();
+    });
+  </script>
+  <style>
+    :root { --bg:#0b1018; --card:#111827; --muted:#6b7280; --accent:#22d3ee; --text:#e5e7eb; }
+    *{ box-sizing:border-box; }
+    body{ margin:0; font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial; background:linear-gradient(120deg,#0b1018,#111827); color:var(--text); }
+    .container{ max-width:980px; margin:0 auto; padding:32px 16px; }
+    .hero{ text-align:center; padding:32px 0 16px; }
+    .hero h1{ font-size:2rem; margin:0 0 8px; }
+    .hero p{ color:var(--muted); margin:0; }
+    .grid{ display:grid; grid-template-columns:1fr; gap:16px; }
+    @media(min-width:900px){ .grid{ grid-template-columns:1.2fr 0.8fr; } }
+    .card{ background:rgba(17,24,39,0.9); border:1px solid rgba(255,255,255,0.06); backdrop-filter: blur(6px); border-radius:16px; padding:20px; box-shadow:0 10px 30px rgba(0,0,0,0.25); }
+    label{ display:block; font-weight:600; margin:14px 0 8px; }
+    input, select, textarea{ width:100%; padding:12px 14px; border-radius:12px; border:1px solid rgba(255,255,255,0.08); background:#0f172a; color:var(--text); outline:none; }
+    input[type="file"]{ padding:10px; background:#0f172a; }
+    small{ color:var(--muted); }
+    .row{ display:grid; grid-template-columns:1fr; gap:12px; }
+    @media(min-width:720px){ .row{ grid-template-columns:1fr 1fr; } }
+    .btn{ cursor:pointer; background:linear-gradient(90deg,#06b6d4,#3b82f6); color:white; border:none; padding:12px 16px; border-radius:12px; font-weight:700; }
+    .badge{ display:inline-block; padding:6px 10px; border-radius:999px; background:rgba(34,211,238,0.12); border:1px solid rgba(34,211,238,0.35); color:#67e8f9; font-size:12px; font-weight:700; letter-spacing:.2px; }
+    .muted{ color:var(--muted); }
+    .hidden{ display:none; }
+    .price{ font-size:1.25rem; font-weight:800; }
+    footer { margin-top: 20px; color:#6b7280; font-size:12px; text-align:center; }
+    footer a{ color:#67e8f9; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="hero">
+      <span class="badge">Dein individueller 3D‑Druck</span>
+      <h1>STL hochladen → Material wählen → Auftrag senden</h1>
+      <p>Ich prüfe die Dateien, bestätige den Preis & die Machbarkeit und drucke es für dich.</p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <form id="orderForm" onsubmit="submitOrder(event)" enctype="multipart/form-data">
+          <label for="files">STL‑Dateien</label>
+          <input id="files" name="files" type="file" accept=".stl" multiple required />
+          <small>Nur .stl. Max. 50 MB pro Datei.</small>
+
+          <div class="row">
+            <div>
+              <label for="material">Material</label>
+              <select id="material" name="material" required>
+                <option>PLA</option>
+                <option>PETG</option>
+                <option>ABS</option>
+                <option>Resin</option>
+              </select>
+            </div>
+            <div>
+              <label for="color">Farbe</label>
+              <input id="color" name="color" placeholder="z.B. Schwarz, Weiß, Transparent" />
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label for="infill">Infill (%)</label>
+              <input id="infill" name="infill" type="number" min="0" max="100" value="20" />
+            </div>
+            <div>
+              <label for="layer">Layerhöhe (mm)</label>
+              <select id="layer" name="layer">
+                <option value="0.12">0.12 (fein)</option>
+                <option value="0.16">0.16</option>
+                <option value="0.2" selected>0.20 (Standard)</option>
+                <option value="0.28">0.28 (schnell)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label for="supports">Stützstrukturen</label>
+              <select id="supports" name="supports">
+                <option>Automatisch</option>
+                <option>Ohne</option>
+                <option>Nur Berührung Bauplatte</option>
+                <option>Überall</option>
+              </select>
+            </div>
+            <div>
+              <label for="finish">Finish</label>
+              <select id="finish" name="finish">
+                <option>Rohdruck</option>
+                <option>Entgratet</option>
+                <option>Geschliffen</option>
+                <option>Lackiert</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label for="quantity">Menge</label>
+              <input id="quantity" name="quantity" type="number" min="1" value="1" />
+            </div>
+            <div>
+              <label for="notes">Hinweise</label>
+              <input id="notes" name="notes" placeholder="Besondere Wünsche / Toleranzen…" />
+            </div>
+          </div>
+
+          <label>Kontakt</label>
+          <div class="row">
+            <input name="customer_name" placeholder="Name" required />
+            <input name="customer_email" type="email" placeholder="E‑Mail" required />
+          </div>
+          <div class="row">
+            <input name="customer_phone" type="tel" placeholder="Telefon (optional)" />
+            <input name="customer_company" placeholder="Firma (optional)" />
+          </div>
+
+          <label>Adresse</label>
+          <div class="row">
+            <input name="street" placeholder="Straße & Nr." required />
+            <input name="zip_city" placeholder="PLZ & Ort" required />
+          </div>
+          <input name="country" placeholder="Land" value="Deutschland" />
+
+          <label>
+            <input type="checkbox" name="consent" required />
+            Ich willige ein, dass meine Daten zur Angebotserstellung verarbeitet werden.
+          </label>
+
+          <div style="display:flex;align-items:center;gap:12px;margin-top:12px;">
+            <button id="submitBtn" class="btn" type="submit">Auftrag senden</button>
+            <div>
+              <div class="muted" style="font-size:12px;">Unverbindlicher Richtpreis</div>
+              <div id="price-estimate" class="price">~ 0,– €</div>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">Wie es funktioniert</h3>
+        <ol>
+          <li>STL‑Datei(en) hochladen und Druckeinstellungen wählen.</li>
+          <li>Kontaktdaten angeben & Auftrag senden.</li>
+          <li>Ich prüfe die Druckbarkeit & bestätige dir den Preis per E‑Mail.</li>
+        </ol>
+        <p class="muted">Zahlung erst nach Bestätigung. Für besondere Materialien/Größen melde dich gern im Hinweisfeld.</p>
+        <hr style="border-color:rgba(255,255,255,0.08);margin:16px 0;" />
+        <h4>Datenschutz</h4>
+        <p class="muted">Deine Dateien werden nur zur Angebotserstellung und Fertigung gespeichert. Auf Wunsch lösche ich sie nach Abschluss.</p>
+        <div id="success" class="hidden" style="margin-top:12px;padding:12px;border:1px solid #10b981;border-radius:12px;background:rgba(16,185,129,.1);">
+          Danke! Dein Auftrag ist eingegangen. Du erhältst zeitnah eine Bestätigung per E‑Mail.
+        </div>
+        <footer>
+          <a href="/impressum.html">Impressum</a> · <a href="/datenschutz.html">Datenschutz</a>
+        </footer>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
